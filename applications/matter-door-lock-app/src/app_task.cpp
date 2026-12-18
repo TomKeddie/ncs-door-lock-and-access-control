@@ -70,8 +70,9 @@ Nrf::Matter::IdentifyCluster sIdentifyCluster(kLockEndpointId, false, []() {
 
 void AppTask::ButtonEventHandler(Nrf::ButtonState state, Nrf::ButtonMask hasChanged)
 {
-	if ((APPLICATION_BUTTON_MASK & hasChanged) & state) {
-		Nrf::PostTask([] { LockActionEventHandler(); });
+	if (APPLICATION_BUTTON_MASK & hasChanged) {
+                LOG_INF("AppTask::ButtonEventHandler %d", state);
+		Nrf::PostTask([state] { LockActionEventHandler(state); });
 	}
 
 #ifdef CONFIG_DOOR_LOCK_DFU_SMP_SERVICE
@@ -81,12 +82,12 @@ void AppTask::ButtonEventHandler(Nrf::ButtonState state, Nrf::ButtonMask hasChan
 #endif // CONFIG_DOOR_LOCK_DFU_SMP_SERVICE
 }
 
-void AppTask::LockActionEventHandler()
+void AppTask::LockActionEventHandler(Nrf::ButtonState state)
 {
-	if (BoltLockMgr().IsLocked()) {
-		BoltLockMgr().Unlock(BoltLockManager::OperationSource::kButton);
+	if (state) {
+		BoltLockMgr().Unlock(BoltLockManager::OperationSource::kManual);
 	} else {
-		BoltLockMgr().Lock(BoltLockManager::OperationSource::kButton);
+		BoltLockMgr().Lock(BoltLockManager::OperationSource::kManual);
 	}
 }
 
@@ -276,7 +277,9 @@ CHIP_ERROR AppTask::Init()
 #endif
 
 	/* Initialize lock manager */
-	BoltLockMgr().Init(LockStateChanged);
+	BoltLockManager::State initialState = (dk_get_buttons() & APPLICATION_BUTTON_MASK) ? BoltLockManager::State::kUnlockingCompleted : BoltLockManager::State::kLockingCompleted;
+	BoltLockMgr().Init(LockStateChanged, initialState);
+	LOG_INF("BoltLockMgr Init state is %s", (initialState == BoltLockManager::State::kLockingCompleted) ? "locked" : "unlocked");
 
 #ifdef CONFIG_DOOR_LOCK_NUS_SERVICE
 	int err = DoorLock::NUSService::Init();

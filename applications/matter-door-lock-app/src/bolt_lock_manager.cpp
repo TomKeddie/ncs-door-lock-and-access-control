@@ -13,7 +13,7 @@ using namespace chip;
 
 BoltLockManager BoltLockManager::sLock;
 
-void BoltLockManager::Init(StateChangeCallback callback)
+void BoltLockManager::Init(StateChangeCallback callback, State initialState)
 {
 	mStateChangeCallback = callback;
 
@@ -21,6 +21,9 @@ void BoltLockManager::Init(StateChangeCallback callback)
 	k_timer_user_data_set(&mActuatorTimer, this);
 
 	AccessMgr::Instance().Init();
+
+	mStateData.mState = initialState;
+	mStateData.mSource = OperationSource::kUnspecified;
 
 	/* Set the default state */
 	Nrf::GetBoard().GetLED(Nrf::DeviceLeds::LED2).Set(IsLocked());

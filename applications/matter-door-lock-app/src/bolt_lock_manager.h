@@ -51,9 +51,9 @@ public:
 
 	using StateChangeCallback = void (*)(const StateData &);
 
-	static constexpr uint32_t kActuatorMovementTimeMs = 2000;
+	static constexpr uint32_t kActuatorMovementTimeMs = 1;
 
-	void Init(StateChangeCallback callback);
+	void Init(StateChangeCallback callback, State initialState);
 
 	const StateData &GetState() const { return mStateData; }
 	bool IsLocked() const { return mStateData.mState == State::kLockingCompleted; }

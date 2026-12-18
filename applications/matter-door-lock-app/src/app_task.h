@@ -32,7 +32,7 @@ public:
 private:
 	CHIP_ERROR Init();
 
-	static void LockActionEventHandler();
+	static void LockActionEventHandler(Nrf::ButtonState state);
 #ifdef CONFIG_DOOR_LOCK_DFU_SMP_SERVICE
 	static void DfuSmpActionEventHandler();
 #endif // CONFIG_DOOR_LOCK_DFU_SMP_SERVICE
