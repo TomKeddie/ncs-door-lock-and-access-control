@@ -30,7 +30,9 @@ static uint8_t async_keypad_buffer[RX_CHUNK_LEN];
 
 #define RX_HEADER "\xaa\x55"
 // we embed the length in the message and check for the whole thing
-#define RX_SCHLAGE_BUTTON "\x04\x20\x03\x18"
+#define RX_SCHLAGE_BUTTON          "\x04\x20\x03\x18"
+#define TX_SCHLAGE_BUTTON_LOCKED   "\x05\x4A\x00\x27\x61"
+#define TX_SCHLAGE_BUTTON_UNLOCKED "\x05\x4A\x40\x26\x91"
 
 //-------------------------------------------------------------------------------------------------------------------
 typedef enum {
@@ -46,6 +48,9 @@ alignas(keypad_msg_t) static char keypad_msgq_buf[KEYPAD_MSGQ_LEN * sizeof(keypa
 static struct k_msgq keypad_msgq;
 
 //-------------------------------------------------------------------------------------------------------------------
+static volatile bool bolt_locked = false;
+
+//-------------------------------------------------------------------------------------------------------------------
 static const char uart_event_str[][21] = { "UART_TX_DONE",
 					   "UART_TX_ABORTED",
 					   "UART_RX_RDY",
@@ -54,6 +59,16 @@ static const char uart_event_str[][21] = { "UART_TX_DONE",
 					   "UART_RX_DISABLED",
 					   "UART_RX_STOPPED",
 					   "UNDEFINED" };
+
+static void keypad_msg_send(const char* msg, uint32_t msg_len) {
+        LOG_DBG("Sending %d", msg_len);
+        __ASSERT(msg_len <= 6, "Message is limited to 6 bytes");
+        uint8_t msg_buffer[] = "\xFF\xFF\xAA\x55\x00\x00\x00\x00\x00\x00";
+        memcpy(&msg_buffer[4], msg, msg_len);
+        LOG_HEXDUMP_DBG(msg_buffer, msg_len+4, "TX message dump");
+        int rc = uart_tx(uart_dev, msg_buffer, msg_len+4, 0);
+        __ASSERT(rc == 0, "TX Failed");
+}
 
 static void uart_callback(const struct device *dev, struct uart_event *evt, void *user_data) {
     int rc = -1;
@@ -99,6 +114,8 @@ static void keypad_thread_entry(void *p1, void *p2, void *p3) {
   uart_rx_enable(uart_dev, async_keypad_buffer, RX_CHUNK_LEN, 25000);
 
   while (true) {
+        keypad_msg_t keypad_data;
+        k_msgq_get(&keypad_msgq, &keypad_data, K_FOREVER);
 #if 0
         // 1. Perform blocking sensor reads or custom work here
         int16_t measuredValue = 2350; // Example: 23.50 °C
@@ -109,8 +126,16 @@ static void keypad_thread_entry(void *p1, void *p2, void *p3) {
                 /* endpoint */ 1, measuredValue);
         });
 #endif
-	LOG_ERR("uart22 loop");
-        k_sleep(K_SECONDS(10));
+	LOG_DBG("Event type %d", keypad_data.type);
+        switch(keypad_data.type) {
+                case KEYPAD_SCHLAGE_PRESSED:
+                    if (bolt_locked) {
+                        keypad_msg_send(TX_SCHLAGE_BUTTON_LOCKED, sizeof(TX_SCHLAGE_BUTTON_LOCKED)-1);
+                    } else {
+                        keypad_msg_send(TX_SCHLAGE_BUTTON_UNLOCKED, sizeof(TX_SCHLAGE_BUTTON_UNLOCKED)-1);
+                    }
+                    break;
+        }
     }
 }
 
